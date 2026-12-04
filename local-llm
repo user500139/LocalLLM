@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+label=local.personal.local-llm-http
+health=http://127.0.0.1:18765/health
+
+case "${1:-status}" in
+    start)
+        if ! launchctl list "$label" >/dev/null 2>&1; then
+            python=$(command -v python3)
+            saved="$HOME/Library/Application Support/LocalLLM/codex-bin"
+            if [ -r "$saved" ] && IFS= read -r codex < "$saved" && [ -x "$codex" ]; then
+                :
+            else
+                codex=$(command -v codex)
+            fi
+            node=$(command -v node)
+            toolpath="$(dirname "$codex"):$(dirname "$node"):$(dirname "$python"):/usr/bin:/bin:/usr/sbin:/sbin"
+            PATH="$toolpath" "$codex" --version >/dev/null
+            launchctl submit -l "$label" -- /usr/bin/env "HOME=$HOME" "PATH=$toolpath" "$python" -B "$dir/server.py"
+        fi
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if curl --noproxy '*' --connect-timeout 1 --max-time 2 -fsS "$health" >/dev/null 2>&1; then
+                echo 'LocalLLM 已启动，接口地址为 http://127.0.0.1:18765/v1'
+                exit 0
+            fi
+            sleep 0.3
+        done
+        echo "LocalLLM 启动失败，可在终端运行 python3 \"$dir/server.py\" 查看原因。" >&2
+        exit 1 ;;
+    stop)
+        if launchctl list "$label" >/dev/null 2>&1; then
+            launchctl remove "$label"
+        fi ;;
+    status)
+        curl --noproxy '*' --max-time 3 -fsS "$health"
+        echo ;;
+    *) echo "用法: $0 {start|stop|status}" >&2; exit 2 ;;
+esac

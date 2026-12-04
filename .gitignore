@@ -1,0 +1,9 @@
+# Local credentials and their backup copies
+openai-api-key
+openai-api-key.*
+openrouter-api-key
+openrouter-api-key.*
+api-token
+api-token.*
+.env
+.env.*
